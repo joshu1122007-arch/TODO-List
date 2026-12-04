@@ -1,0 +1,6 @@
+{
+  "name": "Taskflow",
+  "description": "A modern, responsive To-Do List web app with full CRUD functionality, filtering, sorting, and light/dark mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,247 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all access unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidCategoryField(data) {
+      return !('category' in data) || (
+        data.category is string &&
+        data.category.size() >= 1 &&
+        data.category.size() <= 40
+      );
+    }
+
+    function isValidNotes(data) {
+      return !('notes' in data) || (
+        data.notes is string &&
+        data.notes.size() <= 5000
+      );
+    }
+
+    function isValidRecurrence(data) {
+      return !('recurrence' in data) || (
+        data.recurrence is string &&
+        data.recurrence in ['none', 'daily', 'weekdays', 'weekly', 'monthly']
+      );
+    }
+
+    function isValidOptionalBooleans(data) {
+      return (!('pinned' in data) || data.pinned is bool) &&
+        (!('archived' in data) || data.archived is bool);
+    }
+
+    function isValidOptionalNumbers(data) {
+      return (!('order' in data) || (data.order is number && data.order >= 0 && data.order <= 9999999999999)) &&
+        (!('focusMinutes' in data) || (data.focusMinutes is number && data.focusMinutes >= 0 && data.focusMinutes <= 100000));
+    }
+
+    function isValidCompletedAt(data) {
+      return !('completedAt' in data) || data.completedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'userId',
+          'title',
+          'description',
+          'priority',
+          'dueDate',
+          'completed',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'title',
+          'description',
+          'priority',
+          'category',
+          'dueDate',
+          'notes',
+          'recurrence',
+          'pinned',
+          'archived',
+          'order',
+          'focusMinutes',
+          'completed',
+          'completedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.userId is string &&
+        data.userId.size() >= 1 &&
+        data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 200 &&
+        data.description is string &&
+        data.description.size() <= 1000 &&
+        data.priority is string &&
+        data.priority in ['Low', 'Medium', 'High'] &&
+        isValidCategoryField(data) &&
+        isValidNotes(data) &&
+        isValidRecurrence(data) &&
+        isValidOptionalBooleans(data) &&
+        isValidOptionalNumbers(data) &&
+        isValidCompletedAt(data) &&
+        data.dueDate is string &&
+        data.dueDate.size() <= 10 &&
+        data.dueDate.matches('^(|\\d{4}-\\d{2}-\\d{2})$') &&
+        data.completed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomCategory(data) {
+      return data.keys().hasAll([
+          'userId',
+          'name',
+          'color',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'name',
+          'color',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.userId is string &&
+        data.userId.size() >= 1 &&
+        data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId == request.auth.uid &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 40 &&
+        data.color is string &&
+        data.color.size() == 7 &&
+        data.color.matches('^#[0-9A-Fa-f]{6}$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isSignedIn() &&
+        isVerified() &&
+        isValidId(taskId) &&
+        existing().userId == request.auth.uid;
+
+      allow list: if isSignedIn() &&
+        isVerified() &&
+        resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isVerified() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isVerified() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Toggle task completion state (updates completed, completedAt, updatedAt)
+          incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedAt', 'updatedAt']) ||
+          // Action: Pin or unpin task
+          incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) ||
+          // Action: Archive or unarchive task
+          incoming().diff(existing()).affectedKeys().hasOnly(['archived', 'updatedAt']) ||
+          // Action: Reorder task manually
+          incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']) ||
+          // Action: Log focus timer minutes
+          incoming().diff(existing()).affectedKeys().hasOnly(['focusMinutes', 'updatedAt']) ||
+          // Action: Batch assign category
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'updatedAt']) ||
+          // Action: Edit full task details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'description',
+            'priority',
+            'category',
+            'dueDate',
+            'notes',
+            'recurrence',
+            'pinned',
+            'archived',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() &&
+        isVerified() &&
+        isValidId(taskId) &&
+        existing().userId == request.auth.uid;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() &&
+        isVerified() &&
+        isValidId(categoryId) &&
+        existing().userId == request.auth.uid;
+
+      allow list: if isSignedIn() &&
+        isVerified() &&
+        resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isVerified() &&
+        isValidId(categoryId) &&
+        isValidCustomCategory(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isVerified() &&
+        isValidId(categoryId) &&
+        isValidCustomCategory(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'color',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isVerified() &&
+        isValidId(categoryId) &&
+        existing().userId == request.auth.uid;
+    }
+  }
+}

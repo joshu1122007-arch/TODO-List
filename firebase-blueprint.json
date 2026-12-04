@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "Task": {
+      "title": "Task",
+      "description": "A user-owned to-do task item stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The authenticated Firebase Auth UID of the task owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short required title describing the task.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional detailed summary for the task.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional long-form notes, checklists, or quick thoughts for the task.",
+          "minLength": 0,
+          "maxLength": 5000
+        },
+        "priority": {
+          "type": "string",
+          "description": "Task priority level.",
+          "enum": ["Low", "Medium", "High"]
+        },
+        "category": {
+          "type": "string",
+          "description": "Optional built-in or custom category label for organizing tasks.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "Optional local due date in YYYY-MM-DD format or empty string.",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "recurrence": {
+          "type": "string",
+          "description": "Optional repeat cadence when the task is completed.",
+          "enum": ["none", "daily", "weekdays", "weekly", "monthly"]
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the task is pinned to the top of the list."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the task is archived out of the main list."
+        },
+        "order": {
+          "type": "number",
+          "description": "Manual sort order value for drag-and-drop prioritization."
+        },
+        "focusMinutes": {
+          "type": "number",
+          "description": "Total Pomodoro/focus minutes logged on this task."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the task has been completed."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was marked completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "priority",
+        "dueDate",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "A user-defined custom task category with an accent color.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The authenticated Firebase Auth UID of the category owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Category display name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color code for category badge and chart slice.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the category was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the category was last updated."
+        }
+      },
+      "required": ["userId", "name", "color", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Top-level collection of user-owned tasks, strictly isolated per authenticated user via userId."
+    },
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Top-level collection of user-defined custom categories, strictly isolated per authenticated user via userId."
+    }
+  }
+}
